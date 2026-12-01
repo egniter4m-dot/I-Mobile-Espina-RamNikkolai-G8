@@ -34,6 +34,7 @@
       {% if user.is_authenticated %}
       <nav class="flex items-center gap-1 text-sm font-medium" aria-label="Main">
         <a href="{% url 'dashboard' %}" class="hidden sm:block px-3 py-2 rounded-lg hover:bg-leaf {% if 'dashboard' in request.path %}bg-leaf{% endif %}">Dashboard</a>
+        <a href="{% if user.is_admin_role %}{% url 'admin_activity_list' %}{% else %}{% url 'activity_list' %}{% endif %}" class="hidden sm:block px-3 py-2 rounded-lg hover:bg-leaf {% if '/activities' in request.path %}bg-leaf{% endif %}">Activities</a>
         <a href="{% url 'profile' %}" class="hidden sm:block px-3 py-2 rounded-lg hover:bg-leaf {% if request.path == '/profile/' %}bg-leaf{% endif %}">Profile</a>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}
           <button type="submit" class="px-3 py-2 rounded-lg hover:bg-leaf font-medium">Log out</button>
@@ -59,8 +60,9 @@
   </main>
 
   {% if user.is_authenticated %}
-  <nav class="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-leaf grid grid-cols-2 text-sm font-semibold" aria-label="Mobile">
+  <nav class="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-leaf grid grid-cols-3 text-sm font-semibold" aria-label="Mobile">
     <a href="{% url 'dashboard' %}" class="py-4 text-center {% if 'dashboard' in request.path %}text-spruce bg-leaf{% endif %}">Dashboard</a>
+    <a href="{% if user.is_admin_role %}{% url 'admin_activity_list' %}{% else %}{% url 'activity_list' %}{% endif %}" class="py-4 text-center {% if '/activities' in request.path %}text-spruce bg-leaf{% endif %}">Activities</a>
     <a href="{% url 'profile' %}" class="py-4 text-center {% if request.path == '/profile/' %}text-spruce bg-leaf{% endif %}">Profile</a>
   </nav>
   {% endif %}
