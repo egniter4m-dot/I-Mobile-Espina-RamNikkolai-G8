@@ -2,7 +2,7 @@
 {% block title %}Admin dashboard{% endblock %}
 {% block content %}
 <h1 class="text-3xl font-bold">Platform overview</h1>
-<p class="text-ink/70 mb-6">Signed in as {{ user.full_name }} (Admin). This view is read-only.</p>
+<p class="text-ink/70 mb-6">Signed in as {{ user.full_name }} (Admin). You can review and moderate member activity.</p>
 
 <div class="grid sm:grid-cols-3 gap-4 mb-6">
   <div class="bg-spruce text-white rounded-xl p-5"><p class="text-sm text-white/80">Registered members</p><p class="display text-4xl font-bold">{{ total_members }}</p></div>
@@ -17,6 +17,16 @@
     {% endfor %}
   </div>
 </div>
+
+<section class="mb-6 bg-white border border-leaf rounded-xl p-5" aria-labelledby="act-h">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 id="act-h" class="display text-xl font-bold">GPS activity tracker</h2>
+      <p class="text-sm text-ink/70">{{ activity_totals.sessions }} completed sessions &middot; {{ activity_totals.distance_km }} km &middot; {{ activity_totals.calories|floatformat:0 }} kcal burned &middot; {{ in_progress_now }} in progress now</p>
+    </div>
+    <a href="{% url 'admin_activity_list' %}" class="btn">Review all activities</a>
+  </div>
+</section>
 
 <section aria-labelledby="dir-h">
   <h2 id="dir-h" class="display text-xl font-bold mb-3">Member directory</h2>

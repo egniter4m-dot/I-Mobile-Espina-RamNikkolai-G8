@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% block title %}{{ session.activity_type }}{% endblock %}
+{% block content %}
+<a href="{% if is_owner %}{% url 'activity_list' %}{% else %}{% url 'admin_activity_list' %}{% endif %}" class="text-sm font-semibold text-spruce underline">&larr; Back to activities</a>
+
+<div class="flex flex-wrap items-center gap-3 mt-3 mb-5">
+  <h1 class="text-3xl font-bold">{{ session.activity_type }}</h1>
+  {% include "activities/_badge.html" %}
+</div>
+<p class="text-ink/70 -mt-3 mb-5">
+  {% if not is_owner %}{{ session.user.full_name }} &middot; {% endif %}{{ session.start_time|date:"l, M j, Y g:i A" }}{% if session.notes %} &middot; {{ session.notes }}{% endif %}
+</p>
+
+{% if session.is_in_progress and is_owner %}
+<section class="bg-spruce text-white rounded-2xl p-6 mb-6" aria-labelledby="live-h">
+  <h2 id="live-h" class="text-sm font-medium text-white/80">Activity in progress</h2>
+  <p id="timer" class="display text-5xl font-bold" data-start="{{ session.start_time|date:'c' }}" aria-live="off">0m 00s</p>
+  <dl class="grid grid-cols-2 gap-4 mt-5 pt-5 border-t border-white/25">
+    <div><dt class="text-sm text-white/80">GPS distance</dt><dd class="display text-2xl font-bold"><span id="gps-km">{{ gps_distance }}</span> km</dd></div>
+    <div><dt class="text-sm text-white/80">Route points</dt><dd class="display text-2xl font-bold" id="gps-points">{{ point_count }}</dd></div>
+  </dl>
+  <div class="mt-5 flex flex-wrap items-center gap-3">
+    <button type="button" id="gps-toggle" class="btn" style="background:#F0B429;border-color:#F0B429;color:#14221F">Turn on GPS tracking</button>
+    <p id="gps-status" class="text-sm text-white/80" role="status">GPS is off. You can still finish and type your distance in.</p>
+  </div>
+</section>
+
+<section class="bg-white border border-leaf rounded-xl p-5 mb-6" aria-labelledby="finish-h">
+  <h2 id="finish-h" class="display text-lg font-bold mb-3">Finish activity</h2>
+  <form method="post" action="{% url 'activity_finish' session.pk %}" novalidate>
+    {% csrf_token %}
+    {% for error in finish_form.non_field_errors %}<p class="mb-3 px-3 py-2 rounded-lg bg-red-50 border border-red-300 text-danger text-sm">{{ error }}</p>{% endfor %}
+    <div class="grid sm:grid-cols-2 gap-3">
+      {% include "accounts/_field.html" with field=finish_form.distance_km %}
+      {% include "accounts/_field.html" with field=finish_form.notes %}
+    </div>
+    <p class="text-xs text-ink/60 mb-3">Distance fills in from GPS as you move. You can correct it before saving.</p>
+    <button type="submit" class="btn">Finish &amp; save</button>
+  </form>
+  <form method="post" action="{% url 'activity_cancel' session.pk %}" class="mt-3" onsubmit="return confirm('Cancel this activity? Nothing will be saved to your totals.');">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-ghost" style="color:#B3261E">Cancel activity</button>
+  </form>
+</section>
+{% else %}
+<dl class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+  <div class="bg-spruce text-white rounded-xl p-4"><dt class="text-xs text-white/80">Distance</dt><dd class="display text-2xl font-bold">{{ session.distance_km }} km</dd></div>
+  <div class="bg-white border border-leaf rounded-xl p-4"><dt class="text-xs text-ink/70">Duration</dt><dd class="display text-2xl font-bold">{{ session.duration_display }}</dd></div>
+  <div class="bg-white border border-leaf rounded-xl p-4"><dt class="text-xs text-ink/70">Calories burned</dt><dd class="display text-2xl font-bold">{{ session.calories_burned|floatformat:0 }}</dd></div>
+  <div class="bg-white border border-leaf rounded-xl p-4"><dt class="text-xs text-ink/70">Est. steps</dt><dd class="display text-2xl font-bold">{{ session.steps_estimated }}</dd></div>
+</dl>
+<p class="text-sm text-ink/70 mb-6">Average pace: <strong>{{ session.pace_display }}</strong>{% if session.end_time %} &middot; Ended {{ session.end_time|date:"g:i A" }}{% endif %}</p>
+{% endif %}
+
+<section class="bg-white border border-leaf rounded-xl p-5 mb-6" aria-labelledby="route-h">
+  <h2 id="route-h" class="display text-lg font-bold mb-3">Route</h2>
+  {% if route|length >= 2 %}
+  <svg id="route-svg" viewBox="0 0 400 220" class="w-full rounded-lg bg-mist" role="img" aria-label="Route preview drawn from {{ point_count }} GPS points"></svg>
+  {{ route|json_script:"route-data" }}
+  <p class="text-xs text-ink/60 mt-2">{{ point_count }} GPS points &middot; {{ gps_distance }} km along the recorded path.</p>
+  {% else %}
+  <p class="text-sm text-ink/70" id="route-empty">No GPS route was recorded for this activity.</p>
+  {% endif %}
+</section>
+
+{% if is_owner and not session.is_in_progress %}
+<div class="flex flex-wrap gap-2">
+  {% if session.is_completed %}<a href="{% url 'activity_edit' session.pk %}" class="btn btn-ghost">Edit</a>{% endif %}
+  <a href="{% url 'activity_delete' session.pk %}" class="btn btn-ghost" style="color:#B3261E">Delete</a>
+</div>
+{% elif is_owner %}
+<a href="{% url 'activity_delete' session.pk %}" class="text-sm text-danger underline">Delete this session</a>
+{% else %}
+<a href="{% url 'activity_delete' session.pk %}" class="btn btn-ghost" style="color:#B3261E">Delete (admin)</a>
+{% endif %}
+
+<script>
+(function () {
+  // ---- route preview (completed sessions and in-progress ones with points)
+  var dataEl = document.getElementById('route-data');
+  function drawRoute(points) {
+    var svg = document.getElementById('route-svg');
+    if (!svg || points.length < 2) return;
+    var lats = points.map(function (p) { return p[0]; }), lons = points.map(function (p) { return p[1]; });
+    var minLat = Math.min.apply(null, lats), maxLat = Math.max.apply(null, lats);
+    var minLon = Math.min.apply(null, lons), maxLon = Math.max.apply(null, lons);
+    var pad = 20, w = 400 - 2 * pad, h = 220 - 2 * pad;
+    var spanLat = (maxLat - minLat) || 1e-6, spanLon = (maxLon - minLon) || 1e-6;
+    var scale = Math.min(w / spanLon, h / spanLat);
+    var path = points.map(function (p, i) {
+      var x = pad + (p[1] - minLon) * scale, y = 220 - pad - (p[0] - minLat) * scale;
+      return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
+    }).join(' ');
+    svg.innerHTML = '<path d="' + path + '" fill="none" stroke="#1E5B47" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+  if (dataEl) drawRoute(JSON.parse(dataEl.textContent));
+
+  // ---- live timer + GPS tracking (only rendered while In_Progress)
+  var timer = document.getElementById('timer');
+  if (!timer) return;
+  var start = new Date(timer.dataset.start).getTime();
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  function tick() {
+    var s = Math.max(Math.floor((Date.now() - start) / 1000), 0);
+    var h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    timer.textContent = (h ? h + 'h ' + pad2(m) : m) + 'm ' + pad2(s % 60) + 's';
+  }
+  tick(); setInterval(tick, 1000);
+
+  var btn = document.getElementById('gps-toggle'), status = document.getElementById('gps-status');
+  var kmEl = document.getElementById('gps-km'), ptsEl = document.getElementById('gps-points');
+  var distInput = document.getElementById('id_distance_km');
+  var watchId = null, lastSent = 0, sentOnce = false;
+  var csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value;
+  if (distInput && parseFloat(kmEl.textContent) > 0) distInput.value = kmEl.textContent;
+
+  function send(pos) {
+    var now = Date.now();
+    if (pos.coords.accuracy > 50) { status.textContent = 'Waiting for a stronger GPS signal (accuracy ' + Math.round(pos.coords.accuracy) + ' m)...'; return; }
+    if (now - lastSent < 5000) return;  // at most one point every 5 s
+    lastSent = now;
+    fetch('{% url "activity_point" session.pk %}', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+      body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d.ok) { status.textContent = d.error; return; }
+      kmEl.textContent = d.distance_km; ptsEl.textContent = d.points;
+      if (distInput) distInput.value = d.distance_km;
+      status.textContent = 'Tracking... last point saved ' + new Date().toLocaleTimeString();
+    }).catch(function () { status.textContent = 'Could not reach the server. Will retry on the next GPS update.'; });
+  }
+  btn.addEventListener('click', function () {
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId); watchId = null;
+      btn.textContent = 'Turn on GPS tracking'; status.textContent = 'GPS is off.'; return;
+    }
+    if (!('geolocation' in navigator)) { status.textContent = 'This browser does not support GPS. Type your distance in manually.'; return; }
+    status.textContent = 'Requesting location permission...';
+    watchId = navigator.geolocation.watchPosition(send, function (err) {
+      status.textContent = err.code === 1 ? 'Location permission denied. Allow it in your browser, or type your distance in manually.' : 'Could not get a GPS fix. Try again outdoors.';
+      navigator.geolocation.clearWatch(watchId); watchId = null; btn.textContent = 'Turn on GPS tracking';
+    }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    btn.textContent = 'Turn off GPS tracking';
+  });
+})();
+</script>
+{% endblock %}
