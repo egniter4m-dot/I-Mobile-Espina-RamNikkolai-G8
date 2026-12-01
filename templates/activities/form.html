@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{% if mode == 'edit' %}Edit activity{% else %}Log past activity{% endif %}{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto">
+  <h1 class="text-3xl font-bold mb-1">{% if mode == 'edit' %}Edit activity{% else %}Log a past activity{% endif %}</h1>
+  <p class="text-ink/70 mb-5">Calories and steps are calculated for you from your weight, the activity and the duration.</p>
+  <form method="post" class="bg-white border border-leaf rounded-xl p-5" novalidate>
+    {% csrf_token %}
+    {% for error in form.non_field_errors %}<p class="mb-3 px-3 py-2 rounded-lg bg-red-50 border border-red-300 text-danger text-sm">{{ error }}</p>{% endfor %}
+    {% include "accounts/_field.html" with field=form.activity_type %}
+    {% include "accounts/_field.html" with field=form.start_time %}
+    <div class="grid grid-cols-2 gap-3">
+      {% include "accounts/_field.html" with field=form.duration_minutes %}
+      {% include "accounts/_field.html" with field=form.distance_km %}
+    </div>
+    {% include "accounts/_field.html" with field=form.notes %}
+    <div class="flex gap-2 mt-2">
+      <button type="submit" class="btn">{% if mode == 'edit' %}Save changes{% else %}Save activity{% endif %}</button>
+      <a href="{% if mode == 'edit' %}{% url 'activity_detail' session.pk %}{% else %}{% url 'activity_list' %}{% endif %}" class="btn btn-ghost">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
