@@ -6,6 +6,9 @@ from django.db.models import Count
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
+from activities.models import ActivitySession, SessionStatus
+from activities.services import platform_totals, today_progress
+
 from .decorators import admin_required, member_required
 from .forms import LoginForm, ProfileForm, RegistrationForm
 from .models import FitnessGoal, HealthPlan, Role, User, WeightLog
@@ -75,7 +78,13 @@ def member_dashboard(request):
     return render(
         request,
         "accounts/member_dashboard.html",
-        {"plan": user.active_plan, "recent_weights": user.weight_logs.all()[:3]},
+        {
+            "plan": user.active_plan,
+            "recent_weights": user.weight_logs.all()[:3],
+            "today": today_progress(user),
+            "active_session": user.activity_sessions.filter(status=SessionStatus.IN_PROGRESS).first(),
+            "recent_activities": user.activity_sessions.filter(status=SessionStatus.COMPLETED)[:3],
+        },
     )
 
 
@@ -93,6 +102,8 @@ def admin_dashboard(request):
         "active_plans": HealthPlan.objects.filter(is_active=True, user__role=Role.MEMBER).count(),
         "distribution": distribution,
         "members": members.order_by("-created_at"),  # read-only directory
+        "activity_totals": platform_totals(),
+        "in_progress_now": ActivitySession.objects.filter(status=SessionStatus.IN_PROGRESS).count(),
     }
     return render(request, "accounts/admin_dashboard.html", context)
 

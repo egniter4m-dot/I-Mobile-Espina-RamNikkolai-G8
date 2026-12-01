@@ -2,7 +2,7 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <h1 class="text-3xl font-bold">Hi, {{ user.short_name }}</h1>
-<p class="text-ink/70 mb-6">Here is your plan for today.</p>
+<p class="text-ink/70 mb-6">Here is your plan and progress for today.</p>
 
 {% if plan %}
 <section class="bg-spruce text-white rounded-2xl p-6 mb-6" aria-labelledby="plan-h">
@@ -34,11 +34,48 @@
     <a href="{% url 'profile' %}" class="btn btn-ghost w-full mt-5">Edit profile</a>
   </section>
 
-  <section class="md:col-span-3" aria-labelledby="mod-h">
-    <h2 id="mod-h" class="display text-lg font-bold mb-3">Coming next</h2>
+  <section class="md:col-span-3" aria-labelledby="act-h">
+    <div class="flex items-center justify-between mb-3">
+      <h2 id="act-h" class="display text-lg font-bold">Today's activity</h2>
+      <a href="{% url 'activity_list' %}" class="text-sm font-semibold text-spruce underline">All activities</a>
+    </div>
+    {% if active_session %}
+    <a href="{% url 'activity_detail' active_session.pk %}" class="block bg-sun/20 border border-sun rounded-xl p-4 mb-3">
+      <p class="font-semibold">{{ active_session.activity_type }} in progress</p>
+      <p class="text-sm text-ink/70">Tap to resume tracking, or finish and save it.</p>
+    </a>
+    {% else %}
+    <a href="{% url 'activity_start' %}" class="btn w-full mb-3">Start a GPS activity</a>
+    {% endif %}
+
+    <div class="bg-white border border-leaf rounded-xl p-5 mb-3">
+      {% if today.burn_goal %}
+      <div class="mb-4">
+        <div class="flex justify-between text-sm"><span>Calories burned</span><span class="font-semibold">{{ today.calories|floatformat:0 }} / {{ today.burn_goal }} kcal</span></div>
+        <div class="h-2 bg-leaf rounded-full overflow-hidden mt-1" role="progressbar" aria-valuenow="{{ today.burn_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Calories burned toward goal"><div class="h-full bg-sun" style="width: {{ today.burn_pct }}%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-sm"><span>Distance</span><span class="font-semibold">{{ today.distance_km }} / {{ today.dist_goal }} km</span></div>
+        <div class="h-2 bg-leaf rounded-full overflow-hidden mt-1" role="progressbar" aria-valuenow="{{ today.dist_pct }}" aria-valuemin="0" aria-valuemax="100" aria-label="Distance toward goal"><div class="h-full bg-spruce" style="width: {{ today.dist_pct }}%"></div></div>
+      </div>
+      {% else %}
+      <p class="text-sm text-ink/70">Today: {{ today.distance_km }} km, {{ today.calories|floatformat:0 }} kcal burned.</p>
+      {% endif %}
+    </div>
+
+    <h3 class="font-semibold text-sm mb-2">Recent activities</h3>
+    <ul class="space-y-2 mb-6">
+      {% for a in recent_activities %}
+      <li><a href="{% url 'activity_detail' a.pk %}" class="flex justify-between bg-white border border-leaf rounded-xl px-4 py-3 text-sm hover:bg-leaf">
+        <span><span class="font-semibold">{{ a.activity_type }}</span> <span class="text-ink/70">&middot; {{ a.start_time|date:"M j" }}</span></span>
+        <span>{{ a.distance_km }} km &middot; {{ a.calories_burned|floatformat:0 }} kcal</span></a></li>
+      {% empty %}
+      <li class="bg-white border border-dashed border-spruce/40 rounded-xl p-4 text-sm text-ink/70">No completed activities yet.</li>
+      {% endfor %}
+    </ul>
+
+    <h2 class="display text-lg font-bold mb-3">Coming next</h2>
     <ul class="space-y-3">
-      <li class="bg-white border border-dashed border-spruce/40 rounded-xl p-4" aria-disabled="true">
-        <p class="font-semibold">GPS activity tracker</p><p class="text-sm text-ink/70">Track walking, jogging and hiking routes. Available in the next phase.</p></li>
       <li class="bg-white border border-dashed border-spruce/40 rounded-xl p-4" aria-disabled="true">
         <p class="font-semibold">Meal logger</p><p class="text-sm text-ink/70">Log meals and compare calories against your limit. Available in the next phase.</p></li>
       <li class="bg-white border border-dashed border-spruce/40 rounded-xl p-4" aria-disabled="true">
