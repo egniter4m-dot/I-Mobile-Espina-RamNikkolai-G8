@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}All activities{% endblock %}
+{% block content %}
+<h1 class="text-3xl font-bold">All member activities</h1>
+<p class="text-ink/70 mb-5">Review every member's sessions. You can open a session or remove one that looks invalid.</p>
+
+<dl class="grid grid-cols-3 gap-3 mb-6">
+  <div class="bg-spruce text-white rounded-xl p-4"><dt class="text-xs text-white/80">Completed sessions</dt><dd class="display text-2xl font-bold">{{ totals.sessions }}</dd></div>
+  <div class="bg-white border border-leaf rounded-xl p-4"><dt class="text-xs text-ink/70">Total distance</dt><dd class="display text-2xl font-bold">{{ totals.distance_km }} km</dd></div>
+  <div class="bg-white border border-leaf rounded-xl p-4"><dt class="text-xs text-ink/70">Calories burned</dt><dd class="display text-2xl font-bold">{{ totals.calories|floatformat:0 }}</dd></div>
+</dl>
+
+<form method="get" class="flex flex-wrap gap-2 mb-4" aria-label="Filter activities">
+  <label class="sr-only" for="f-member">Member</label>
+  <select id="f-member" name="member" class="field" style="width:auto">
+    <option value="">All members</option>
+    {% for m in members %}<option value="{{ m.pk }}" {% if m.pk|stringformat:"s" == sel_member %}selected{% endif %}>{{ m.full_name }}</option>{% endfor %}
+  </select>
+  <label class="sr-only" for="f-type">Activity type</label>
+  <select id="f-type" name="type" class="field" style="width:auto">
+    <option value="">All types</option>
+    {% for value, label in types %}<option value="{{ value }}" {% if value == sel_type %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-ghost" type="submit">Filter</button>
+  {% if sel_member or sel_type %}<a class="btn btn-ghost" href="{% url 'admin_activity_list' %}">Clear</a>{% endif %}
+</form>
+
+<div class="overflow-x-auto bg-white border border-leaf rounded-xl">
+  <table class="w-full text-sm text-left whitespace-nowrap">
+    <thead class="bg-leaf text-ink/80"><tr>
+      <th class="px-4 py-3 font-semibold">Member</th><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold">Type</th>
+      <th class="px-4 py-3 font-semibold">Distance</th><th class="px-4 py-3 font-semibold">Duration</th><th class="px-4 py-3 font-semibold">Status</th>
+      <th class="px-4 py-3 font-semibold"><span class="sr-only">Actions</span></th>
+    </tr></thead>
+    <tbody>
+      {% for session in page %}
+      <tr class="border-t border-leaf">
+        <td class="px-4 py-3">{{ session.user.full_name }}</td>
+        <td class="px-4 py-3">{{ session.start_time|date:"M j, Y g:i A" }}</td>
+        <td class="px-4 py-3 font-medium">{{ session.activity_type }}</td>
+        <td class="px-4 py-3">{{ session.distance_km }} km</td>
+        <td class="px-4 py-3">{{ session.duration_display }}</td>
+        <td class="px-4 py-3">{% include "activities/_badge.html" %}</td>
+        <td class="px-4 py-3 text-right space-x-3">
+          <a class="font-semibold text-spruce underline" href="{% url 'activity_detail' session.pk %}">View</a>
+          <a class="font-semibold text-danger underline" href="{% url 'activity_delete' session.pk %}">Delete</a>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" class="px-4 py-8 text-center text-ink/70">No activities found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page.has_other_pages %}
+<nav class="flex items-center justify-between mt-4 text-sm" aria-label="Pagination">
+  {% if page.has_previous %}<a class="btn btn-ghost" href="?page={{ page.previous_page_number }}&member={{ sel_member }}&type={{ sel_type }}">Previous</a>{% else %}<span></span>{% endif %}
+  <span class="text-ink/70">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a class="btn btn-ghost" href="?page={{ page.next_page_number }}&member={{ sel_member }}&type={{ sel_type }}">Next</a>{% else %}<span></span>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
