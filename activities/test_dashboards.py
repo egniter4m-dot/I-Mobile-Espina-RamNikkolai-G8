@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import ActivitySession, GpsRoutePoint
-from .tests import BaseCase, completed, in_progress, make_user
+from .tests import FAST_HASHER, BaseCase, completed, in_progress, make_user
 
 
 class AdminDashboardTests(BaseCase):
@@ -46,6 +46,7 @@ class DashboardTests(BaseCase):
         self.assertEqual(r.context["today"]["sessions"], 0)
 
 
+@FAST_HASHER
 class SeedCommandTests(TestCase):
     def test_seed_is_idempotent(self):
         make_user("m")

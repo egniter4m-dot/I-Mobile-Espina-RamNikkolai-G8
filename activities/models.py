@@ -11,7 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from .utils import format_duration
@@ -34,6 +34,10 @@ MIN_SESSION_SECONDS = 60  # shorter sessions can only be cancelled, not saved
 MAX_SESSION_SECONDS = 12 * 3600  # 12 hours
 MAX_DISTANCE_KM = Decimal("100.00")
 MAX_POINTS_PER_SESSION = 5000
+MAX_BACKDATE_DAYS = 365  # a manually logged activity cannot start more than a year ago
+# GPS quality rules (PD2 ISS-01 / ISS-05)
+MAX_GPS_ACCURACY_M = 100  # fixes reporting a worse error radius than this are not trusted (was a hard-coded 50 m in the browser)
+MIN_POINT_SPACING_M = 5  # movement smaller than this (or than half the reported accuracy) is treated as signal jitter
 STEPS_PER_KM = 1312  # average adult stride, used to estimate steps from distance
 
 # MET values (Compendium of Physical Activities): kcal = MET x body weight (kg) x hours
@@ -56,11 +60,13 @@ def max_distance_for(activity_type, duration_seconds):
 
 # ---------------------------------------------------------------- ACTIVITY_SESSIONS
 class ActivitySession(models.Model):
+    # CASCADE: a session is personal data that has no meaning without its owner, so deleting a member's
+    # account removes their sessions (and, through GpsRoutePoint, their routes). Nothing else points at a session.
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="activity_sessions")
     activity_type = models.CharField(max_length=20, choices=ActivityType.choices)
     start_time = models.DateTimeField(default=timezone.now)
     end_time = models.DateTimeField(null=True, blank=True)
-    duration_seconds = models.PositiveIntegerField(default=0)
+    duration_seconds = models.PositiveIntegerField(default=0, validators=[MaxValueValidator(MAX_SESSION_SECONDS)])
     distance_km = models.DecimalField(
         max_digits=6, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0")), MaxValueValidator(MAX_DISTANCE_KM)]
     )
@@ -86,6 +92,15 @@ class ActivitySession(models.Model):
                 condition=Q(distance_km__gte=0) & Q(distance_km__lte=MAX_DISTANCE_KM), name="activity_distance_range"
             ),
             models.CheckConstraint(condition=Q(calories_burned__gte=0), name="activity_calories_nonnegative"),
+            models.CheckConstraint(condition=Q(duration_seconds__lte=MAX_SESSION_SECONDS), name="activity_duration_max"),
+            # a session cannot end before it starts
+            models.CheckConstraint(
+                condition=Q(end_time__isnull=True) | Q(end_time__gte=F("start_time")), name="activity_end_after_start"
+            ),
+            # a Completed session always has an end time (state-transition invariant)
+            models.CheckConstraint(
+                condition=~Q(status="Completed") | Q(end_time__isnull=False), name="activity_completed_has_end"
+            ),
         ]
 
     def __str__(self):
@@ -122,6 +137,11 @@ class ActivitySession(models.Model):
         """Seconds since the session started (only meaningful while In_Progress)."""
         return max(int((timezone.now() - self.start_time).total_seconds()), 0)
 
+    @property
+    def is_overdue(self):
+        """True when an In_Progress session has been running past the maximum allowed duration (ISS-02)."""
+        return self.is_in_progress and self.elapsed_seconds > MAX_SESSION_SECONDS
+
     # ---- the single place where results are derived from duration + distance
     def apply_results(self, *, distance_km, duration_seconds, end_time):
         self.distance_km = Decimal(distance_km).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -133,6 +153,7 @@ class ActivitySession(models.Model):
 
 # ---------------------------------------------------------------- GPS_ROUTE_POINTS
 class GpsRoutePoint(models.Model):
+    # CASCADE: a route point is meaningless without its session, so they are deleted together (inside one transaction).
     session = models.ForeignKey(ActivitySession, on_delete=models.CASCADE, related_name="route_points")
     latitude = models.DecimalField(
         max_digits=10, decimal_places=8, validators=[MinValueValidator(Decimal("-90")), MaxValueValidator(Decimal("90"))]

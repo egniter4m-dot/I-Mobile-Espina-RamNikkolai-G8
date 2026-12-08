@@ -23,6 +23,9 @@
     <button type="button" id="gps-toggle" class="btn" style="background:#F0B429;border-color:#F0B429;color:#14221F">Turn on GPS tracking</button>
     <p id="gps-status" class="text-sm text-white/80" role="status">GPS is off. You can still finish and type your distance in.</p>
   </div>
+  {% if session.is_overdue %}
+  <p class="mt-4 px-3 py-2 rounded-lg bg-white/15 text-sm" role="alert">This activity has been running for more than 12 hours. If you finish it now it will be saved as 12 hours; you can correct the duration afterwards with Edit.</p>
+  {% endif %}
 </section>
 
 <section class="bg-white border border-leaf rounded-xl p-5 mb-6" aria-labelledby="finish-h">
@@ -54,10 +57,11 @@
 
 <section class="bg-white border border-leaf rounded-xl p-5 mb-6" aria-labelledby="route-h">
   <h2 id="route-h" class="display text-lg font-bold mb-3">Route</h2>
-  {% if route|length >= 2 %}
-  <svg id="route-svg" viewBox="0 0 400 220" class="w-full rounded-lg bg-mist" role="img" aria-label="Route preview drawn from {{ point_count }} GPS points"></svg>
+  {% if route|length >= 2 or session.is_in_progress and is_owner %}
+  <svg id="route-svg" viewBox="0 0 400 220" class="w-full rounded-lg bg-mist{% if route|length < 2 %} hidden{% endif %}" role="img" aria-label="Route preview drawn from {{ point_count }} GPS points"></svg>
   {{ route|json_script:"route-data" }}
-  <p class="text-xs text-ink/60 mt-2">{{ point_count }} GPS points &middot; {{ gps_distance }} km along the recorded path.</p>
+  <p id="route-summary" class="text-xs text-ink/60 mt-2{% if route|length < 2 %} hidden{% endif %}">{{ point_count }} GPS points &middot; {{ gps_distance }} km along the recorded path.</p>
+  <p class="text-sm text-ink/70{% if route|length >= 2 %} hidden{% endif %}" id="route-empty">The route appears here once at least two GPS points have been recorded.</p>
   {% else %}
   <p class="text-sm text-ink/70" id="route-empty">No GPS route was recorded for this activity.</p>
   {% endif %}
@@ -78,6 +82,7 @@
 (function () {
   // ---- route preview (completed sessions and in-progress ones with points)
   var dataEl = document.getElementById('route-data');
+  var routePts = dataEl ? JSON.parse(dataEl.textContent) : [];
   function drawRoute(points) {
     var svg = document.getElementById('route-svg');
     if (!svg || points.length < 2) return;
@@ -92,8 +97,12 @@
       return (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1);
     }).join(' ');
     svg.innerHTML = '<path d="' + path + '" fill="none" stroke="#1E5B47" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>';
+    svg.classList.remove('hidden');
+    var empty = document.getElementById('route-empty'), summary = document.getElementById('route-summary');
+    if (empty) empty.classList.add('hidden');
+    if (summary) summary.classList.remove('hidden');
   }
-  if (dataEl) drawRoute(JSON.parse(dataEl.textContent));
+  drawRoute(routePts);
 
   // ---- live timer + GPS tracking (only rendered while In_Progress)
   var timer = document.getElementById('timer');
@@ -116,23 +125,31 @@
 
   function send(pos) {
     var now = Date.now();
-    if (pos.coords.accuracy > 50) { status.textContent = 'Waiting for a stronger GPS signal (accuracy ' + Math.round(pos.coords.accuracy) + ' m)...'; return; }
     if (now - lastSent < 5000) return;  // at most one point every 5 s
     lastSent = now;
+    // ISS-01: every fix is sent with its accuracy; the server decides whether it is good enough to keep.
     fetch('{% url "activity_point" session.pk %}', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-      body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
+      body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.ok) { status.textContent = d.error; return; }
       kmEl.textContent = d.distance_km; ptsEl.textContent = d.points;
       if (distInput) distInput.value = d.distance_km;
-      status.textContent = 'Tracking... last point saved ' + new Date().toLocaleTimeString();
+      if (d.saved) {  // ISS-04: the route preview updates live instead of only after a reload
+        routePts.push([pos.coords.latitude, pos.coords.longitude]); drawRoute(routePts);
+        var summary = document.getElementById('route-summary');
+        if (summary) summary.textContent = d.points + ' GPS points \u00b7 ' + d.distance_km + ' km along the recorded path.';
+      }
+      status.textContent = d.saved ? 'Tracking... last point saved ' + new Date().toLocaleTimeString() : d.message;
     }).catch(function () { status.textContent = 'Could not reach the server. Will retry on the next GPS update.'; });
   }
   btn.addEventListener('click', function () {
     if (watchId !== null) {
       navigator.geolocation.clearWatch(watchId); watchId = null;
       btn.textContent = 'Turn on GPS tracking'; status.textContent = 'GPS is off.'; return;
+    }
+    if (!window.isSecureContext) {  // ISS-03: browsers refuse GPS on plain http:// (except localhost)
+      status.textContent = 'Your browser only allows GPS on HTTPS or localhost. Open this site over HTTPS, or type your distance in manually.'; return;
     }
     if (!('geolocation' in navigator)) { status.textContent = 'This browser does not support GPS. Type your distance in manually.'; return; }
     status.textContent = 'Requesting location permission...';

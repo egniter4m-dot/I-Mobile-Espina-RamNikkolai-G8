@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Something went wrong | I'Mobile</title>
+  <!--
+    Standalone on purpose: Django renders this page with NO request or context when the server has already
+    failed. It must not extend the base layout, read the user or request objects, use URL-reversing tags,
+    or load anything from a CDN, otherwise the error page could itself crash. Do not put any curly-brace
+    template syntax in this file, not even inside comments: the template engine still parses it.
+  -->
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           background: #F3F6F4; color: #14221F; font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    .card { max-width: 30rem; margin: 1.5rem; padding: 2rem; text-align: center; background: #fff;
+            border: 1px solid #DCE9E1; border-radius: 12px; }
+    .code { margin: 0; font-size: 3.5rem; font-weight: 700; color: #1E5B47; }
+    h1 { margin: .25rem 0 .5rem; font-size: 1.5rem; }
+    p { margin: 0 0 1.5rem; color: #3b4a46; line-height: 1.5; }
+    a.btn { display: inline-block; padding: .8rem 1.4rem; font-weight: 600; color: #fff; background: #1E5B47;
+            border-radius: 10px; text-decoration: none; }
+    a.btn:focus { outline: 3px solid #F0B429; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <p class="code" aria-hidden="true">500</p>
+    <h1>Something went wrong on our side</h1>
+    <p>Sorry, I'Mobile hit an unexpected problem. Nothing you entered was lost from your saved activities. Please try again in a moment.</p>
+    <a class="btn" href="/">Back to I'Mobile</a>
+  </main>
+</body>
+</html>

@@ -1,4 +1,6 @@
-Django>=5.1
-psycopg2-binary>=2.9
-dj-database-url>=2.2
-python-dotenv>=1.0
+# Tested with Django 6.1 / Python 3.12. Ranges stop before the next major release so a fresh
+# `pip install -r requirements.txt` cannot silently pull in a breaking version.
+Django>=5.1,<6.2
+psycopg2-binary>=2.9,<3
+dj-database-url>=2.2,<4
+python-dotenv>=1.0,<2
