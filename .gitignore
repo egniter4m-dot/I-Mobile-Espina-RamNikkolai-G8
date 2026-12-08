@@ -1,4 +1,24 @@
+# Secrets: never commit real environment files (keep only the template)
 .env
+.env.*
+!.env.example
+
+# Python / Django
 venv/
+.venv/
+env/
 __pycache__/
-*.pyc
+*.py[cod]
+*.log
+db.sqlite3
+staticfiles/
+media/
+
+# Tooling / OS
+.idea/
+.vscode/
+.coverage
+htmlcov/
+.pytest_cache/
+.DS_Store
+Thumbs.db

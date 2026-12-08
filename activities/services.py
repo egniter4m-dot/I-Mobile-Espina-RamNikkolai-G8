@@ -25,11 +25,12 @@ def user_totals(user):
     return _totals(ActivitySession.objects.filter(user=user, status=SessionStatus.COMPLETED))
 
 
-def today_progress(user):
-    """Today's completed activity against the member's active health plan (None-safe)."""
+def today_progress(user, plan=None):
+    """Today's completed activity against the member's active health plan (None-safe).
+    Pass the already-loaded plan to avoid fetching it a second time."""
     today = timezone.localdate()
     totals = _totals(ActivitySession.objects.filter(user=user, status=SessionStatus.COMPLETED, start_time__date=today))
-    plan = user.active_plan
+    plan = plan or user.active_plan
 
     def pct(done, goal):
         return min(int(Decimal(done) * 100 / Decimal(goal)), 100) if goal else 0

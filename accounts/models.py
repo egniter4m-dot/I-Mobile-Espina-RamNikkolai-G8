@@ -157,6 +157,7 @@ class User(AbstractUser):
 
 # ------------------------------------------------------------------ HEALTH_PLANS
 class HealthPlan(models.Model):
+    # CASCADE: plans and weight logs are the member's own data; they go when the account goes.
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="health_plans")
     daily_cal_limit = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     daily_burn_goal = models.PositiveIntegerField()
@@ -173,6 +174,7 @@ class HealthPlan(models.Model):
                 fields=["user"], condition=Q(is_active=True), name="one_active_plan_per_user"
             ),
             models.CheckConstraint(condition=Q(daily_cal_limit__gt=0), name="plan_cal_limit_positive"),
+            models.CheckConstraint(condition=Q(daily_dist_goal__gte=0), name="plan_dist_goal_nonnegative"),
         ]
 
     def __str__(self):
