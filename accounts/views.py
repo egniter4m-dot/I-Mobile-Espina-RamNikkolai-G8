@@ -5,6 +5,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_http_methods, require_safe
 
 from activities.models import ActivitySession, SessionStatus
 from activities.services import platform_totals, today_progress
@@ -18,11 +19,13 @@ from .models import FitnessGoal, HealthPlan, Role, User, WeightLog
 PLAN_FIELDS = {"current_weight", "height_cm", "date_of_birth", "gender", "fitness_goal"}
 
 
+@require_safe
 def home(request):
     return redirect("dashboard" if request.user.is_authenticated else "login")
 
 
 # ------------------------------------------------------------------ registration / auth
+@require_http_methods(["GET", "HEAD", "POST"])
 def register(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -67,21 +70,24 @@ class RoleLogoutView(LogoutView):
 
 # ------------------------------------------------------------------ dashboards
 @login_required
+@require_safe
 def dashboard(request):
     """Sends each user to the dashboard for their role."""
     return redirect(request.user.dashboard_url_name)
 
 
 @member_required
+@require_safe
 def member_dashboard(request):
     user = request.user
+    plan = user.active_plan
     return render(
         request,
         "accounts/member_dashboard.html",
         {
-            "plan": user.active_plan,
+            "plan": plan,
             "recent_weights": user.weight_logs.all()[:3],
-            "today": today_progress(user),
+            "today": today_progress(user, plan),
             "active_session": user.activity_sessions.filter(status=SessionStatus.IN_PROGRESS).first(),
             "recent_activities": user.activity_sessions.filter(status=SessionStatus.COMPLETED)[:3],
         },
@@ -89,6 +95,7 @@ def member_dashboard(request):
 
 
 @admin_required
+@require_safe
 def admin_dashboard(request):
     members = User.objects.filter(role=Role.MEMBER)
     total = members.count()
@@ -110,6 +117,7 @@ def admin_dashboard(request):
 
 # ------------------------------------------------------------------ profile (own data only, BR-09)
 @login_required
+@require_http_methods(["GET", "HEAD", "POST"])
 def profile(request):
     # Always load the logged-in user's own record; no user id is ever taken from the URL or form.
     # A fresh instance keeps the navbar from showing unsaved/invalid edits.
