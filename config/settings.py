@@ -24,8 +24,29 @@ if not SECRET_KEY:
         'python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"'
     )
 DEBUG = _env_bool("DEBUG", False)
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
-CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+
+
+def _env_list(name, default=""):
+    return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
+
+
+ALLOWED_HOSTS = _env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Render exposes the service hostname (e.g. imobile.onrender.com) in this variable; trust it automatically.
+_render_host = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if _render_host and _render_host not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(_render_host)
+
+
+def _normalize_origin(value):
+    """CSRF_TRUSTED_ORIGINS needs a scheme: 'x.onrender.com' -> 'https://x.onrender.com', '.onrender.com' -> 'https://*.onrender.com'."""
+    if "://" not in value:
+        value = "https://" + (("*" + value) if value.startswith(".") else value)
+    return value.rstrip("/")
+
+
+CSRF_TRUSTED_ORIGINS = [_normalize_origin(o) for o in _env_list("CSRF_TRUSTED_ORIGINS")]
+if _render_host and _normalize_origin(_render_host) not in CSRF_TRUSTED_ORIGINS:
+    CSRF_TRUSTED_ORIGINS.append(_normalize_origin(_render_host))
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -39,6 +60,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves collected static files (CSS/JS/images) in production
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -129,4 +151,11 @@ USE_I18N = True
 USE_TZ = True
 
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # target of `collectstatic`; git-ignored, rebuilt on every deploy
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Compressed + hashed file names. Non-strict so a missing reference never breaks collectstatic or a page.
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
+WHITENOISE_MANIFEST_STRICT = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
