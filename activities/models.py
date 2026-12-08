@@ -34,6 +34,9 @@ MIN_SESSION_SECONDS = 60  # shorter sessions can only be cancelled, not saved
 MAX_SESSION_SECONDS = 12 * 3600  # 12 hours
 MAX_DISTANCE_KM = Decimal("100.00")
 MAX_POINTS_PER_SESSION = 5000
+# GPS quality rules (PD2 ISS-01 / ISS-05)
+MAX_GPS_ACCURACY_M = 100  # fixes reporting a worse error radius than this are not trusted (was a hard-coded 50 m in the browser)
+MIN_POINT_SPACING_M = 5  # movement smaller than this (or than half the reported accuracy) is treated as signal jitter
 STEPS_PER_KM = 1312  # average adult stride, used to estimate steps from distance
 
 # MET values (Compendium of Physical Activities): kcal = MET x body weight (kg) x hours

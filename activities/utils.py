@@ -12,6 +12,12 @@ def haversine_km(lat1, lon1, lat2, lon2):
     return 2 * EARTH_RADIUS_KM * asin(sqrt(a))
 
 
+def movement_threshold_m(accuracy_m, min_spacing_m):
+    """Smallest movement (metres) that counts as real. A GPS fix is only trustworthy to within its
+    reported accuracy, so shifts smaller than half that radius (or the fixed minimum) are noise (ISS-05)."""
+    return max(float(min_spacing_m), float(accuracy_m or 0) / 2)
+
+
 def route_distance_km(points):
     """Total distance over an ordered iterable of (lat, lon) pairs, as a 2-decimal Decimal."""
     total, previous = 0.0, None
