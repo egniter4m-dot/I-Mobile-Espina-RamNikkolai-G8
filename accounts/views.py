@@ -3,7 +3,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db import transaction
 from django.db.models import Count
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from activities.models import ActivitySession, SessionStatus
@@ -61,7 +61,7 @@ class RoleLogoutView(LogoutView):
 
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
-        messages.info(request, "You have been logged out.")
+        messages.success(request, "You have been logged out.")
         return response
 
 
@@ -113,7 +113,7 @@ def admin_dashboard(request):
 def profile(request):
     # Always load the logged-in user's own record; no user id is ever taken from the URL or form.
     # A fresh instance keeps the navbar from showing unsaved/invalid edits.
-    user = User.objects.get(pk=request.user.pk)
+    user = get_object_or_404(User, pk=request.user.pk)
     form = ProfileForm(request.POST or None, instance=user)
 
     if request.method == "POST":
