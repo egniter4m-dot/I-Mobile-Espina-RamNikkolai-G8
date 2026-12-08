@@ -125,6 +125,11 @@ class ActivitySession(models.Model):
         """Seconds since the session started (only meaningful while In_Progress)."""
         return max(int((timezone.now() - self.start_time).total_seconds()), 0)
 
+    @property
+    def is_overdue(self):
+        """True when an In_Progress session has been running past the maximum allowed duration (ISS-02)."""
+        return self.is_in_progress and self.elapsed_seconds > MAX_SESSION_SECONDS
+
     # ---- the single place where results are derived from duration + distance
     def apply_results(self, *, distance_km, duration_seconds, end_time):
         self.distance_km = Decimal(distance_km).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
