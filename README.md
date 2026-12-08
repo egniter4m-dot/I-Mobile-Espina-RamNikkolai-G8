@@ -10,7 +10,7 @@ Stack: Django + PostgreSQL (Supabase/Neon), gunicorn + WhiteNoise on Render, Tai
 
 ## Live Deployment Link
 
-**[INSERT_RENDER_URL_HERE]**
+**https://i-mobile-espina-ramnikkolai-g8.onrender.com**
 
 Hosted on Render (free Web Service), database on hosted PostgreSQL. The free plan sleeps when idle, so the first load can take about a minute.
 Final SDD: `docs/I-Mobile-Espina-RamNikkolai-G8-SDD.pdf`
