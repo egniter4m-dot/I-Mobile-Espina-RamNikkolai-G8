@@ -116,17 +116,17 @@
 
   function send(pos) {
     var now = Date.now();
-    if (pos.coords.accuracy > 50) { status.textContent = 'Waiting for a stronger GPS signal (accuracy ' + Math.round(pos.coords.accuracy) + ' m)...'; return; }
     if (now - lastSent < 5000) return;  // at most one point every 5 s
     lastSent = now;
+    // ISS-01: every fix is sent with its accuracy; the server decides whether it is good enough to keep.
     fetch('{% url "activity_point" session.pk %}', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
-      body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude })
+      body: JSON.stringify({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy })
     }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d.ok) { status.textContent = d.error; return; }
       kmEl.textContent = d.distance_km; ptsEl.textContent = d.points;
       if (distInput) distInput.value = d.distance_km;
-      status.textContent = 'Tracking... last point saved ' + new Date().toLocaleTimeString();
+      status.textContent = d.saved ? 'Tracking... last point saved ' + new Date().toLocaleTimeString() : d.message;
     }).catch(function () { status.textContent = 'Could not reach the server. Will retry on the next GPS update.'; });
   }
   btn.addEventListener('click', function () {

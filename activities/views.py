@@ -1,4 +1,5 @@
 import json
+import math
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
@@ -14,9 +15,17 @@ from accounts.decorators import admin_required, member_required
 from accounts.models import Role, User
 
 from .forms import FinishSessionForm, ManualSessionForm, StartSessionForm
-from .models import MAX_POINTS_PER_SESSION, ActivitySession, ActivityType, GpsRoutePoint, SessionStatus
+from .models import (
+    MAX_GPS_ACCURACY_M,
+    MAX_POINTS_PER_SESSION,
+    MIN_POINT_SPACING_M,
+    ActivitySession,
+    ActivityType,
+    GpsRoutePoint,
+    SessionStatus,
+)
 from .services import platform_totals, user_totals
-from .utils import route_distance_km
+from .utils import haversine_km, movement_threshold_m, route_distance_km
 
 
 def _own_session_or_404(request, pk):
@@ -112,7 +121,12 @@ def activity_manual(request):
 @member_required
 @require_POST
 def activity_point(request, pk):
-    """Receives one GPS fix from the browser's Geolocation API while a session is In_Progress."""
+    """Receives one GPS fix from the browser's Geolocation API while a session is In_Progress.
+
+    Fixes that are too inaccurate (ISS-01) or that only move within the signal noise (ISS-05) are
+    acknowledged but not stored, so a weak desktop/indoor signal no longer silently stalls the tracker
+    and standing still no longer adds phantom distance.
+    """
     session = _own_session_or_404(request, pk)
     if not session.is_in_progress:
         return JsonResponse({"ok": False, "error": "This session is not in progress."}, status=409)
@@ -120,16 +134,41 @@ def activity_point(request, pk):
         payload = json.loads(request.body or b"{}")
         lat = Decimal(str(payload["latitude"])).quantize(Decimal("0.00000001"))
         lon = Decimal(str(payload["longitude"])).quantize(Decimal("0.00000001"))
-    except (ValueError, KeyError, TypeError, InvalidOperation):
+        raw_accuracy = payload.get("accuracy")  # optional: metres, from Geolocation coords.accuracy
+        accuracy = None
+        if raw_accuracy is not None:
+            if isinstance(raw_accuracy, bool):
+                raise TypeError("accuracy must be a number")
+            accuracy = float(raw_accuracy)
+            if not math.isfinite(accuracy) or accuracy < 0:
+                raise ValueError("accuracy must be a non-negative number")
+    except (ValueError, KeyError, TypeError, AttributeError, InvalidOperation):
         return JsonResponse({"ok": False, "error": "latitude and longitude are required numbers."}, status=400)
     if not (Decimal("-90") <= lat <= Decimal("90") and Decimal("-180") <= lon <= Decimal("180")):
         return JsonResponse({"ok": False, "error": "Coordinates are out of range."}, status=400)
-    if session.route_points.count() >= MAX_POINTS_PER_SESSION:
+
+    stored = list(session.route_points.values_list("latitude", "longitude"))
+    totals = {"points": len(stored), "distance_km": str(route_distance_km(stored))}
+
+    if accuracy is not None and accuracy > MAX_GPS_ACCURACY_M:  # ISS-01: too weak to trust, but not an error
+        return JsonResponse({
+            "ok": True, "saved": False, "reason": "weak_signal", **totals,
+            "message": f"GPS accuracy is about {round(accuracy)} m, too weak to track. Move to open sky or type your distance in.",
+        })
+    if len(stored) >= MAX_POINTS_PER_SESSION:
         return JsonResponse({"ok": False, "error": "Route point limit reached for this session."}, status=409)
+    if stored:  # ISS-05: ignore movement inside the noise radius of the last stored point
+        last_lat, last_lon = stored[-1]
+        moved_m = haversine_km(last_lat, last_lon, lat, lon) * 1000
+        if moved_m < movement_threshold_m(accuracy, MIN_POINT_SPACING_M):
+            return JsonResponse({
+                "ok": True, "saved": False, "reason": "no_movement", **totals,
+                "message": "Tracking... you have not moved far enough to add a point.",
+            })
 
     GpsRoutePoint.objects.create(session=session, latitude=lat, longitude=lon)
-    points = session.route_points.values_list("latitude", "longitude")
-    return JsonResponse({"ok": True, "points": points.count(), "distance_km": str(route_distance_km(points))})
+    stored.append((lat, lon))
+    return JsonResponse({"ok": True, "saved": True, "points": len(stored), "distance_km": str(route_distance_km(stored))})
 
 
 @member_required
