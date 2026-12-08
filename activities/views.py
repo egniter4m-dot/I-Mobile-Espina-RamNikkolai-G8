@@ -18,6 +18,7 @@ from .forms import FinishSessionForm, ManualSessionForm, StartSessionForm
 from .models import (
     MAX_GPS_ACCURACY_M,
     MAX_POINTS_PER_SESSION,
+    MAX_SESSION_SECONDS,
     MIN_POINT_SPACING_M,
     ActivitySession,
     ActivityType,
@@ -184,6 +185,12 @@ def activity_finish(request, pk):
         messages.success(
             request, f"Great work! {session.distance_km} km in {session.duration_display}. You burned about {session.calories_burned} kcal."
         )
+        if form.was_capped:
+            messages.warning(
+                request,
+                f"This activity had been running for more than {MAX_SESSION_SECONDS // 3600} hours, so it was saved as "
+                f"{MAX_SESSION_SECONDS // 3600} hours. Use Edit if the real duration was different.",
+            )
         return redirect("activity_detail", pk=session.pk)
     messages.error(request, "Could not finish the activity. Please fix the errors below.")
     points = list(session.route_points.values_list("latitude", "longitude"))

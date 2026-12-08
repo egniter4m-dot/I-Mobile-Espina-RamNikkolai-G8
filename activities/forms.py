@@ -141,17 +141,17 @@ class FinishSessionForm(forms.Form):
         super().__init__(*args, **kwargs)
         self.session = session
         self.now = timezone.now()
-        self.elapsed = max(int((self.now - session.start_time).total_seconds()), 0)
+        raw_elapsed = max(int((self.now - session.start_time).total_seconds()), 0)
+        # ISS-02: a session left running past the maximum is saved as the maximum instead of being impossible
+        # to finish. The member is told, and can correct the duration with Edit.
+        self.was_capped = raw_elapsed > MAX_SESSION_SECONDS
+        self.elapsed = min(raw_elapsed, MAX_SESSION_SECONDS)
 
     def clean(self):
         cleaned = super().clean()
         if self.elapsed < MIN_SESSION_SECONDS:
             raise forms.ValidationError(
                 f"Activities must last at least {MIN_SESSION_SECONDS // 60} minute to be saved. Keep going, or cancel this session."
-            )
-        if self.elapsed > MAX_SESSION_SECONDS:
-            raise forms.ValidationError(
-                f"This session has run longer than {MAX_SESSION_SECONDS // 3600} hours. Cancel it and log the activity manually instead."
             )
         distance = cleaned.get("distance_km")
         if distance:
@@ -166,8 +166,9 @@ class FinishSessionForm(forms.Form):
         session.status = SessionStatus.COMPLETED
         if self.cleaned_data.get("notes"):
             session.notes = self.cleaned_data["notes"]
+        end_time = session.start_time + timedelta(seconds=self.elapsed) if self.was_capped else self.now
         session.apply_results(
-            distance_km=self.cleaned_data["distance_km"], duration_seconds=self.elapsed, end_time=self.now
+            distance_km=self.cleaned_data["distance_km"], duration_seconds=self.elapsed, end_time=end_time
         )
         session.save()
         return session
