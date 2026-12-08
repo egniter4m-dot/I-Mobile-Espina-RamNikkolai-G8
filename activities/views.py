@@ -29,6 +29,13 @@ from .services import platform_totals, user_totals
 from .utils import haversine_km, movement_threshold_m, route_distance_km
 
 
+def _clean_member_id(raw):
+    """Plain ASCII digits only (and short enough for a bigint). str.isdigit() alone accepts characters such as
+    '\u00b2' that int() rejects, which used to crash the admin filter with a 500."""
+    raw = (raw or "").strip()
+    return int(raw) if raw.isascii() and raw.isdigit() and len(raw) <= 18 else None
+
+
 def _own_session_or_404(request, pk):
     """Members only ever reach their own rows: another member's id is a 404, never a leak (BR-09)."""
     return get_object_or_404(ActivitySession, pk=pk, user=request.user)
@@ -214,7 +221,7 @@ def activity_cancel(request, pk):
     else:
         session.status, session.end_time = SessionStatus.CANCELLED, timezone.now()
         session.save(update_fields=["status", "end_time", "updated_at"])
-        messages.info(request, "Activity cancelled. Nothing was added to your totals.")
+        messages.success(request, "Activity cancelled. Nothing was added to your totals.")
     return redirect("activity_detail", pk=session.pk)
 
 
@@ -254,10 +261,10 @@ def activity_delete(request, pk):
 @admin_required
 def admin_activity_list(request):
     sessions = ActivitySession.objects.select_related("user")
-    member_id = request.GET.get("member", "")
+    member_id = _clean_member_id(request.GET.get("member"))
     activity_type = request.GET.get("type", "")
-    if member_id.isdigit():
-        sessions = sessions.filter(user_id=int(member_id))
+    if member_id is not None:
+        sessions = sessions.filter(user_id=member_id)
     if activity_type in ActivityType.values:
         sessions = sessions.filter(activity_type=activity_type)
     page = Paginator(sessions, 10).get_page(request.GET.get("page"))
@@ -266,7 +273,7 @@ def admin_activity_list(request):
         "totals": platform_totals(),
         "members": User.objects.filter(role=Role.MEMBER).order_by("full_name"),
         "types": ActivityType.choices,
-        "sel_member": member_id,
+        "sel_member": str(member_id) if member_id is not None else "",
         "sel_type": activity_type,
     }
     return render(request, "activities/admin_list.html", context)

@@ -31,6 +31,12 @@ class BiometricsFormMixin(StyledFormMixin):
     """Email + biometric validation shared by registration and profile edit (BR-01, BR-02).
     Range checks (age 13-120, height 50-272, weight 20-500) come from the model validators."""
 
+    def clean_full_name(self):
+        name = " ".join(self.cleaned_data["full_name"].split())  # trim and collapse repeated spaces
+        if not any(ch.isalpha() for ch in name):
+            raise forms.ValidationError("Enter your real name (it must contain letters).")
+        return name
+
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
         clash = User.objects.filter(email__iexact=email).exclude(pk=self.instance.pk)

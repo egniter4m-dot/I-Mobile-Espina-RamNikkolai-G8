@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Page not found{% endblock %}
+{% block content %}
+<div class="max-w-lg mx-auto text-center bg-white border border-leaf rounded-xl p-8 mt-6">
+  <p class="display text-6xl font-bold text-spruce" aria-hidden="true">404</p>
+  <h1 class="text-2xl font-bold mt-2">We couldn't find that page</h1>
+  <p class="text-ink/70 mt-2 mb-6">The link may be mistyped, or the activity you are looking for may have been deleted or may not belong to your account.</p>
+  <div class="flex flex-wrap justify-center gap-2">
+    <a href="{% url 'home' %}" class="btn">Go to my dashboard</a>
+    {% if user.is_authenticated and not user.is_admin_role %}<a href="{% url 'activity_list' %}" class="btn btn-ghost">My activities</a>{% endif %}
+  </div>
+</div>
+{% endblock %}

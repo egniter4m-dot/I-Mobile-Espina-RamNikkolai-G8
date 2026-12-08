@@ -2,9 +2,11 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django import forms
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import (
+    MAX_BACKDATE_DAYS,
     MAX_DISTANCE_KM,
     MAX_SESSION_SECONDS,
     MIN_SESSION_SECONDS,
@@ -84,29 +86,62 @@ class ManualSessionForm(forms.ModelForm):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["start_time"].input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S"]
+        self.user = user
         self.instance.user = user
         if self.instance.pk:
             self.fields["duration_minutes"].initial = self.instance.duration_minutes
             self.initial.setdefault("duration_minutes", self.instance.duration_minutes)
 
+    def _start_is_unchanged(self, start):
+        """Editing an old record without moving its start time must not trip the back-dating rule."""
+        original = self.instance.start_time if self.instance.pk else None
+        return bool(original) and start.replace(second=0, microsecond=0) == original.replace(second=0, microsecond=0)
+
     def clean_start_time(self):
         start = self.cleaned_data["start_time"]
-        if start > timezone.now():
+        now = timezone.now()
+        if start > now:
             raise forms.ValidationError("The start time cannot be in the future.")
+        if start < now - timedelta(days=MAX_BACKDATE_DAYS) and not self._start_is_unchanged(start):
+            raise forms.ValidationError(f"The start time cannot be more than {MAX_BACKDATE_DAYS} days ago.")
         return start
+
+    def _overlapping_session(self, start, end):
+        """Another of this member's activities (finished, or still running) that overlaps [start, end)."""
+        others = ActivitySession.objects.filter(user=self.user)
+        if self.instance.pk:
+            others = others.exclude(pk=self.instance.pk)
+        return (
+            others.filter(
+                Q(status=SessionStatus.COMPLETED, start_time__lt=end, end_time__gt=start)
+                | Q(status=SessionStatus.IN_PROGRESS, start_time__lt=end)
+            )
+            .order_by("start_time")
+            .first()
+        )
 
     def clean(self):
         cleaned = super().clean()
         start, minutes = cleaned.get("start_time"), cleaned.get("duration_minutes")
         activity_type, distance = cleaned.get("activity_type"), cleaned.get("distance_km")
         if start and minutes:
-            if start + timedelta(minutes=minutes) > timezone.now():
+            end = start + timedelta(minutes=minutes)
+            if end > timezone.now():
                 self.add_error("duration_minutes", "The activity must have already finished. Shorten the duration or move the start time earlier.")
-            elif activity_type and distance:
-                try:
-                    _check_distance_vs_duration(activity_type, distance, minutes * 60)
-                except forms.ValidationError as exc:
-                    self.add_error("distance_km", exc)
+            else:
+                if activity_type and distance:
+                    try:
+                        _check_distance_vs_duration(activity_type, distance, minutes * 60)
+                    except forms.ValidationError as exc:
+                        self.add_error("distance_km", exc)
+                clash = self._overlapping_session(start, end)  # no duplicate / conflicting records
+                if clash:
+                    when = timezone.localtime(clash.start_time).strftime("%b %d, %I:%M %p")
+                    self.add_error(
+                        "start_time",
+                        f"This overlaps your {clash.activity_type.lower()} activity that started {when}. "
+                        "Activities cannot overlap in time, so check the start time and duration (or edit the existing one).",
+                    )
         return cleaned
 
     def save(self, commit=True):
